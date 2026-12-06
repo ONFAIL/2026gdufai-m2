@@ -4,7 +4,8 @@ import { deviceDateKey, deviceNowIso, recent7Keys } from './datetime';
 const QUERY_STOP_RE = /[？?]|多少|几笔|哪类|怎么|为何|为什么|预算|统计|分析|查一下|看看|帮我查/;
 const INTEREST_INCOME_RE = /(?:利息收入|利息收益|利息所得|利息到账|存款利息|(?:收到|收取)[^，。；\n]{0,4}利息)/;
 const LENDING_OUT_RE = /(借给|借出|借款给|借钱给|贷款给|放款给|贷给|放贷给)(?!我)/;
-const REPAYMENT_OR_FEE_RE = /(还贷|还款|还借款|还本金|偿还|手续费|服务费|咨询费|评估费|担保费|管理费|利息)/;
+const REPAYMENT_RE = /(还贷|还款|还借款|还本金|偿还)/;
+const LOAN_FEE_RE = /(?:贷款|借款|借呗|花呗|信用卡)[^，。；\n]{0,8}(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)|(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)[^，。；\n]{0,8}(?:贷款|借款)/;
 const LOAN_INFLOW_KW_RE = /(贷款|网贷|放款|下款|借款|借入|借到|借钱|借给我)/;
 const INCOME_KW_RE = /工资|报销|兼职|收到|入账|奖金|收入|津贴|补贴|发薪|收款|转入/;
 const EXPENSE_KW_RE = /花|买|吃|喝|打车|地铁|公交|外卖|点餐|付|交|租|充|早饭|早餐|午饭|午餐|晚饭|晚餐|夜宵|咖啡|奶茶|超市/;
@@ -62,7 +63,7 @@ export function parseLocalCaptureText(rawText: string, anchorDate = deviceDateKe
 
   let direction: CaptureDraft['direction'] = null;
   if (INTEREST_INCOME_RE.test(text)) direction = 'income';
-  else if (LENDING_OUT_RE.test(text) || REPAYMENT_OR_FEE_RE.test(text)) direction = 'expense';
+  else if (LENDING_OUT_RE.test(text) || REPAYMENT_RE.test(text) || LOAN_FEE_RE.test(text)) direction = 'expense';
   else if (LOAN_INFLOW_KW_RE.test(text) || INCOME_KW_RE.test(text)) direction = 'income';
   else if (EXPENSE_KW_RE.test(text) || amount !== null) direction = 'expense';
 

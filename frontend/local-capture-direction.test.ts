@@ -24,3 +24,9 @@ it('利息收入保留收入', () => {
     expect(parseLocalCaptureText(text, anchor).direction).toBe('income');
   }
 });
+
+it('服务费/咨询费收入保留收入', () => {
+  for (const text of ['服务费收入 500 元', '咨询费收入 500 元', '管理费收入 500 元']) {
+    expect(parseLocalCaptureText(text, anchor).direction).toBe('income');
+  }
+});
