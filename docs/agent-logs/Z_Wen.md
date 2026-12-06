@@ -790,8 +790,8 @@ ejected；
   - `frontend/src/composables/use-unmatched-repayment-void.ts`（新增）：`isVoidable` / `voidRepayment`，二次确认后调用 `voidTransaction` 并刷新列表与进度条；401 唤起登录、其他错误内联展示
   - `frontend/src/views/TransactionsView.vue`：未匹配还款行在「编辑」后新增「作废」按钮（行内 200 行不超标），错误提示复用 `alert-error`
   - `frontend/src/mock/edit.ts`：mock 作废规则与后端对齐（未匹配 repayment 可作废）
-  - `docs/contracts/module2-interface-v1.md` §2.7：写明未匹配还款允许 void、已匹配还款仍拒绝，撤销已匹配还款与 `settled_at` 重算仍由后续变更承载
-  - 测试：`backend/test/m2/repayment-void.test.ts`（4 例：作废成功且统计/负债不变、已匹配拒绝、有还款的 loan 拒绝、跨用户 404），并更新 `transaction-edit.test.ts` 保留 PATCH 拒绝与幂等返回
+  - `docs/contracts/module2-interface-v1.md` §2.7：写明未匹配还款允许 void、已匹配还款仍拒绝；按 review 要求补 contract-change issue **#177** 并升 **v1.19**（头部/§5 变更条目、`#interest` 保留说明）
+  - 测试：`backend/test/m2/repayment-void.test.ts`（4 例：作废成功且统计/负债不变、已匹配拒绝、有还款的 loan 拒绝、跨用户 404——另一用户名下插入真实未匹配还款后断言 404 且记录未变），并更新 `transaction-edit.test.ts` 保留 PATCH 拒绝与幂等返回
 - **决策**：只放行「未匹配」这一最小路径，不引入已匹配还款的回滚/重算（那会牵动 `settled_at`、`#interest` 与负债余额，属另一个变更）；作废后仅软删状态，统计与负债自动排除
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 50 文件 **487 例**、frontend 44 文件 **232 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 331.22 kB / css 98.27 kB）
 - **人工审核**：请 Tarnishedtaffy 复审

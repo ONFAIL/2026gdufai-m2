@@ -71,6 +71,8 @@ function insertTx(tx: SeedTx): void {
 insertTx({ id: 'tx_loan_open', direction: 'income', amountCents: 100000, categoryId: 12, entryType: 'loan' });
 insertTx({ id: 'tx_repay_matched', direction: 'expense', amountCents: 40000, categoryId: 17, entryType: 'repayment', matchedTransactionId: 'tx_loan_open', principalCents: 40000 });
 insertTx({ id: 'tx_repay_unmatched', direction: 'expense', amountCents: 15000, categoryId: 17, entryType: 'repayment', matchedTransactionId: null });
+// 另一个用户的未匹配还款：用于验证 user_id 隔离，而不是「id 不存在」。
+insertTx({ id: 'tx_repay_row_other', userId: OTHER_USER, direction: 'expense', amountCents: 15000, categoryId: 17, entryType: 'repayment', matchedTransactionId: null });
 
 afterAll(async () => {
   await app.close();
@@ -116,5 +118,8 @@ describe('未匹配原账单的还款可作废', () => {
   it('其他用户的未匹配还款作废返回 404', async () => {
     const response = await app.inject({ method: 'POST', url: '/api/transactions/tx_repay_row_other/void' });
     expect(response.statusCode).toBe(404);
+    // 记录仍在另一用户名下，未被本次请求改动。
+    const row = db.prepare('SELECT user_id, status FROM transactions WHERE id = ?').get('tx_repay_row_other') as { user_id: string; status: string };
+    expect(row).toEqual({ user_id: OTHER_USER, status: 'confirmed' });
   });
 });
