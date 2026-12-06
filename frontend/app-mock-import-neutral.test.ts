@@ -90,6 +90,16 @@ describe('mock 导入的中性/负债归类', () => {
     expect(loan.direction).toBe('income');
   });
 
+  it('借出资金按普通支出处理，不记成贷款到账', async () => {
+    const item = await importOne('贷款给朋友 500 元');
+    expect(item.direction).toBe('expense');
+    expect(item.category?.name).not.toBe('贷款');
+    expect(item.category?.name).not.toBe('借款');
+
+    const all = mockListTransactions({ entryType: 'all', limit: 50 });
+    expect(all.items.find((tx) => tx.id === item.transactionId)?.entryType ?? 'normal').toBe('normal');
+  });
+
   it('裸手续费不误判为贷款利息', async () => {
     const item = await importOne('提现手续费 5 元');
     expect(item.direction).toBe('expense');

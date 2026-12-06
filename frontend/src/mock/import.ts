@@ -20,15 +20,15 @@ import {
 } from './refund';
 
 type NeutralIntent = 'repayment' | 'loan' | 'interest';
-
 const NEUTRAL_REPAYMENT = /还款|还贷|偿还|还借|还花呗|还白条|还信用卡|分期还/;
 const NEUTRAL_LOAN = /贷款|借款|网贷|放款|下款|借入|借到|借钱/;
+const LOAN_LENDING_OUT = /(借给|借出|借款给|借钱给|贷款给|放款给|贷给|放贷给)(?!我)/;
 const LOAN_COST =
   /(?:贷款|借款|借呗|花呗|信用卡)[^，。；\n]{0,8}(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)|(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)[^，。；\n]{0,8}(?:贷款|借款)/;
-
 /** 按原文识别中性/负债意图，对齐后端 detectSpecialEntry 不看 direction 的口径。 */
 function detectNeutralIntent(record: ImportRecord): NeutralIntent | null {
   const text = record.rawText;
+  if (LOAN_LENDING_OUT.test(text)) return null;
   if (NEUTRAL_REPAYMENT.test(text)) return 'repayment';
   if (LOAN_COST.test(text)) return 'interest';
   if (NEUTRAL_LOAN.test(text)) return 'loan';
@@ -51,6 +51,7 @@ function resolveNeutralCategory(intent: NeutralIntent, record: ImportRecord): Ca
 function inferDirection(record: ImportRecord): Direction | null {
   if (record.direction !== null) return record.direction;
   const text = record.rawText;
+  if (LOAN_LENDING_OUT.test(text)) return 'expense';
   if (/还款|还贷|偿还|还借款|还本金|利息|手续费/.test(text)) return 'expense';
   if (/贷款|借款|网贷|放款|下款|借入|借到|借钱/.test(text)) return 'income';
   return null;
