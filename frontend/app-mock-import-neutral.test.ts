@@ -80,6 +80,22 @@ describe('mock 导入的中性/负债归类', () => {
     expect(item.category).toMatchObject({ name: '贷款利息', kind: 'expense' });
   });
 
+  it('方向已给出时仍按原文识别还款/贷款（对齐后端）', async () => {
+    const repayment = await importOne('还款 150 元', { direction: 'expense' });
+    expect(repayment.category).toMatchObject({ name: '本金还款', kind: 'liability' });
+    expect(repayment.direction).toBe('expense');
+
+    const loan = await importOne('贷款 200 元', { direction: 'income' });
+    expect(loan.category).toMatchObject({ name: '贷款', kind: 'liability' });
+    expect(loan.direction).toBe('income');
+  });
+
+  it('裸手续费不误判为贷款利息', async () => {
+    const item = await importOne('提现手续费 5 元');
+    expect(item.direction).toBe('expense');
+    expect(item.category?.name).not.toBe('贷款利息');
+  });
+
   it('无方向且无关键词时保留 MISSING_DIRECTION 追问', async () => {
     const item = await importOne('买了点东西');
     expect(item.status).toBe('pending_followup');

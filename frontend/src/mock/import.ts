@@ -21,13 +21,17 @@ import {
 
 type NeutralIntent = 'repayment' | 'loan' | 'interest';
 
-/** 方向缺失时按文本兜底，对齐后端「还款/贷款走中性或负债、普通收支按关键词」的口径。 */
+const NEUTRAL_REPAYMENT = /还款|还贷|偿还|还借|还花呗|还白条|还信用卡|分期还/;
+const NEUTRAL_LOAN = /贷款|借款|网贷|放款|下款|借入|借到|借钱/;
+const LOAN_COST =
+  /(?:贷款|借款|借呗|花呗|信用卡)[^，。；\n]{0,8}(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)|(?:利息|手续费|服务费|咨询费|评估费|担保费|管理费)[^，。；\n]{0,8}(?:贷款|借款)/;
+
+/** 按原文识别中性/负债意图，对齐后端 detectSpecialEntry 不看 direction 的口径。 */
 function detectNeutralIntent(record: ImportRecord): NeutralIntent | null {
-  if (record.direction !== null) return null;
   const text = record.rawText;
-  if (/还款|还贷|偿还|还借款|还本金/.test(text)) return 'repayment';
-  if (/利息|手续费/.test(text)) return 'interest';
-  if (/贷款|借款|网贷|放款|下款|借入|借到|借钱/.test(text)) return 'loan';
+  if (NEUTRAL_REPAYMENT.test(text)) return 'repayment';
+  if (LOAN_COST.test(text)) return 'interest';
+  if (NEUTRAL_LOAN.test(text)) return 'loan';
   return null;
 }
 
