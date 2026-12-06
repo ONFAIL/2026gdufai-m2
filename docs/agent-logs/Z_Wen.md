@@ -796,3 +796,18 @@ ejected；
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 50 文件 **487 例**、frontend 44 文件 **232 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 331.22 kB / css 98.27 kB）
 - **人工审核**：请 Tarnishedtaffy 复审
 - **遗留问题**：已匹配还款的撤销（重算 `settled_at`、清 `${idempotencyKey}#interest`）未实现；编辑弹窗仍不承载已匹配还款的作废
+
+### LOG-Z_Wen-20261206-05
+
+- **时间**：2026-12-06 20:45（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（账单作废）/ `feat/m2-unmatched-repayment-void` / #175、#176
+- **任务**：收口 #176 评审后的两个前端侧问题（mianyoubiaoqing review 6210619112）
+- **代理做了什么**：
+  - `frontend/app-unmatched-repayment-void.test.ts`：新增 `removeAppendedTransactions()`，在 afterEach 中从共享 `storeTransactions` 移除两条测试记录，避免同 worker 的列表/统计用例读到脏数据
+  - `frontend/src/composables/use-unmatched-repayment-void.ts`：`voidRepayment` 入口增加 `if (voidingId.value !== null) return;`，同一时刻只允许一条作废请求
+  - `frontend/src/views/TransactionsView.vue`：作废按钮在任意作废进行中统一禁用（`voidingId !== null`），避免前一请求 finally 提前清掉后一行的禁用态
+  - 本地：frontend typecheck 0、44 文件 232 例全过；backend 487 例不受影响
+- **决策**：并发锁只做最小必要改动（单 `voidingId` + 入口守卫），不引入 Set 维护多在途 id（一次只允许一条作废足够）
+- **验证**：`pnpm --filter frontend typecheck` 0；`pnpm --filter frontend test` 44 文件/232 例全过
+- **人工审核**：Tarnishedtaffy 已 APPROVED（6210623279），合并后关闭 #177

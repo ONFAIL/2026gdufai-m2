@@ -21,6 +21,8 @@ export function useUnmatchedRepaymentVoid(deps: UnmatchedRepaymentVoidDeps) {
     (tx.entryType ?? 'normal') === 'repayment' && !tx.matchedTransactionId && tx.status === 'confirmed';
 
   async function voidRepayment(tx: TransactionItem): Promise<void> {
+    // 同一时刻只允许一条作废请求：另一条进行中的 finally 不能提前清掉当前行的禁用态。
+    if (voidingId.value !== null) return;
     const confirmed = typeof globalThis.confirm === 'function'
       ? globalThis.confirm('作废这笔未匹配原账单的还款记录？作废后不计入收支与负债。')
       : true;

@@ -2,8 +2,19 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import TransactionsView from './src/views/TransactionsView.vue';
 import { appendMockTransaction } from './src/mock/db';
+import { storeTransactions } from './src/mock/store';
 import type { TransactionItem } from './src/types/contract';
 import { allNodes, dispatch, mountUi, visibleText } from './test-support/app-renderer';
+
+const APPENDED_IDS = ['tx_void_unmatched', 'tx_void_matched'];
+
+/** 还原共享 mock store，避免同 worker 的其他列表/统计用例读到测试数据。 */
+function removeAppendedTransactions(): void {
+  for (const id of APPENDED_IDS) {
+    const index = storeTransactions.findIndex(tx => tx.id === id);
+    if (index >= 0) storeTransactions.splice(index, 1);
+  }
+}
 
 const repayment = (id: string, matchedTransactionId: string | null): TransactionItem => ({
   id,
@@ -25,6 +36,7 @@ const repayment = (id: string, matchedTransactionId: string | null): Transaction
 });
 
 afterEach(() => {
+  removeAppendedTransactions();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

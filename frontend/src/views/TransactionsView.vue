@@ -137,7 +137,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
                 <span class="time">{{ tx.occurredDate }}</span>
                 <AmountText :cents="tx.amountCents" :direction="tx.direction" />
                 <button type="button" class="edit-mini" :disabled="(tx.entryType ?? 'normal') === 'refund' || (tx.entryType ?? 'normal') === 'repayment'" :title="(tx.entryType ?? 'normal') === 'refund' || (tx.entryType ?? 'normal') === 'repayment' ? '退款/还款记录不可直接编辑' : '编辑账单'" @click.stop.prevent="editingTx = tx">编辑</button>
-                <button v-if="isVoidable(tx)" type="button" class="edit-mini" :disabled="voidingId === tx.id" title="作废这笔未匹配原账单的还款" @click.stop.prevent="voidRepayment(tx)">{{ voidingId === tx.id ? '作废中…' : '作废' }}</button>
+                <button v-if="isVoidable(tx)" type="button" class="edit-mini" :disabled="voidingId !== null" title="作废这笔未匹配原账单的还款" @click.stop.prevent="voidRepayment(tx)">{{ voidingId === tx.id ? '作废中…' : '作废' }}</button>
                 <span class="chevron" aria-hidden="true"></span>
               </span>
             </summary>
