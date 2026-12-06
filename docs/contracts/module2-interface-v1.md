@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.18（预算邮件个人邮箱设置，兼容 v1.17 / v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
-> 变更依据：contract-change issue #151（v1.18）；contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.19（未匹配还款可作废，兼容 v1.18 / v1.17 / v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
+> 变更依据：contract-change issue #177（v1.19）；contract-change issue #151（v1.18）；contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`；v1.18 新增 §2.17 预算邮件个人邮箱设置（#151），验证码摘要使用独立 `EMAIL_CODE_SECRET`
+> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`；v1.18 新增 §2.17 预算邮件个人邮箱设置（#151），验证码摘要使用独立 `EMAIL_CODE_SECRET`；v1.19 收窄 §2.7 作废口径：未匹配原账单的还款允许 void（#175 / #177）
 
 ---
 
@@ -546,7 +546,7 @@ POST /api/transactions/tx_xxx/void
 
 - PATCH 请求体必须是普通对象，且至少包含 `categoryId` / `amountCents` / `merchant` / `occurredAt` 之一，否则 `422 INVALID_QUERY_PARAM`（`field: body`）；
 - 仅 `status='confirmed'` 的账单可修改；已作废账单返回 `422 INVALID_QUERY_PARAM`（`field: status`）；
-- 中性记录 `refund` / `repayment` 不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 的撤销由 PR-C 承载（PR-C 落地后允许作废，重算原贷款 `settled_at`，并作废 `${idempotencyKey}#interest` 记录），本端点届时扩展；
+- 中性记录 `refund` 不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 不允许 PATCH，但 `matchedTransactionId = null` 的未匹配还款允许 void（#175，误录后可直接撤回，作废后不计入统计与负债）；其若带利息，`${idempotencyKey}#interest` 记录仍保留，不在本次清理范围。已匹配原账单的还款仍返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；撤销已匹配还款、重算原贷款 `settled_at` 并作废 `${idempotencyKey}#interest` 记录由后续变更承载；
 - `entry_type='loan'` 的负债原单：不允许修改类别（`422 INVALID_QUERY_PARAM`，`field: categoryId`）；无已确认本金还款且 `status='confirmed'` 时，允许 PATCH 金额 / 商户 / 时间，也允许 void；已有已确认本金还款时 PATCH / void 均返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）。PATCH 不改 `settled_at`，剩余本金按新金额计算；
 - 校验顺序：先判 `entry_type`，再判 `status`；两者同时命中时返回 `field: entryType`；
 - 作废原贷款：关联还款与利息记录保留，但不再参与剩余本金计算；
@@ -1281,7 +1281,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.18**，contract-change issue #151；#158 为 v1.17；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.19**，contract-change issue #177；#151 为 v1.18；#158 为 v1.17；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -1301,6 +1301,7 @@ POST /api/transactions/tx_xxx/void
    - v1.16：启用单笔消费异常 `transactions.anomaly_flag`，`GET /api/transactions` 新增 `anomalyReason`，复用 `AUDIT_*` 阈值；导入/PATCH 时重算、作废时清除，不回填历史（#122）。
     - v1.17：类别新增第三种 `kind='liability'`（贷款/借款到账、本金还款），类别条目新增 `direction` 与 `liabilityType`；账本 `direction` 明确为现金流方向，`entry_type` 只增 `loan`；新增 §2.16 `GET /api/stats/liability-balance`（剩余本金、贷款/借款拆分、未结清笔数、`asOf`=服务端当天）；迁移 008 重建类别/账本表并回填历史 category 12 收入单为 `loan`、`repayment` 归入本金还款（#158）。
     - v1.18：新增 §2.17 预算邮件个人邮箱设置（4 个 `/api/budgets/email-settings*` 端点、验证码 HMAC 摘要与限频、`EMAIL_CODE_SECRET` 独立密钥、主账号 `SMTP_TO` 回退可重新开启）；迁移 007 建表，008 为负债迁移（#151）。
+    - v1.19：§2.7 作废口径收窄——`entry_type='repayment'` 且 `matched_transaction_id IS NULL` 的未匹配还款允许 `void`（软删，统计/预算/负债余额自动排除）；已匹配还款仍拒绝，其回滚 `settled_at`、清理 `#interest` 与剩余本金重算留给后续变更；字段与端点不变（#175 / #177）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

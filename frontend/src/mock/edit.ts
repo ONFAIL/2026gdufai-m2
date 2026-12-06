@@ -59,7 +59,9 @@ export function mockPatchTransaction(id: string, input: PatchTransactionInput): 
 export function mockVoidTransaction(id: string): VoidTransactionResult {
   const tx = storeTransactions.find(item => item.id === id);
   if (!tx) throw createApiError('TRANSACTION_NOT_FOUND', `账单 ${id} 不存在`, 'id');
-  if ((tx.entryType ?? 'normal') !== 'normal') {
+  const entryType = tx.entryType ?? 'normal';
+  const unmatchedRepayment = entryType === 'repayment' && !tx.matchedTransactionId;
+  if (!unmatchedRepayment && entryType !== 'normal') {
     throw createApiError('INVALID_QUERY_PARAM', '中性记录不允许直接作废', 'entryType');
   }
   tx.status = 'void';

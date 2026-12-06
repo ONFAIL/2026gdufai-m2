@@ -217,7 +217,7 @@ describe('PATCH /api/transactions/:id', () => {
     expect(result.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'status' } });
   });
 
-  it('中性记录不允许 PATCH 或 void', async () => {
+  it('中性记录不允许 PATCH；未匹配原账单的还款允许 void（#175）', async () => {
     const id = insertTransaction();
     db.prepare("UPDATE transactions SET entry_type = 'repayment' WHERE id = ?").run(id);
 
@@ -228,10 +228,8 @@ describe('PATCH /api/transactions/:id', () => {
     });
 
     const voided = await voidById(id);
-    expect(voided.status).toBe(422);
-    expect(voided.body).toMatchObject({
-      error: { code: 'INVALID_QUERY_PARAM', field: 'entryType' }
-    });
+    expect(voided.status).toBe(200);
+    expect(voided.body).toMatchObject({ id, status: 'void' });
   });
 
   it('中性且已作废的记录 PATCH 仍优先返回 entryType', async () => {
@@ -349,14 +347,12 @@ describe('POST /api/transactions/:id/void', () => {
     expect(result.body).toMatchObject({ error: { code: 'TRANSACTION_NOT_FOUND' } });
   });
 
-  it('中性记录即使已是 void 仍返回 422', async () => {
+  it('未匹配还款即使已是 void 仍幂等返回 200', async () => {
     const id = insertTransaction(1, 'void');
     db.prepare("UPDATE transactions SET entry_type = 'repayment' WHERE id = ?").run(id);
 
     const result = await voidById(id);
-    expect(result.status).toBe(422);
-    expect(result.body).toMatchObject({
-      error: { code: 'INVALID_QUERY_PARAM', field: 'entryType' }
-    });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ id, status: 'void' });
   });
 });

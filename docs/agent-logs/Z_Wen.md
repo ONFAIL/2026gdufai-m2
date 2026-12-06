@@ -777,3 +777,37 @@ ejected；
 - **验证**：`pnpm --filter @gduf/backend typecheck` 0；backend **48 文件/471 例**全过（新增迁移/借款分类/预设保护用例）；`git diff --check` 干净
 - **人工审核**：请 Tarnishedtaffy 复审 #167
 - **遗留问题**：契约 v1.17 仍需在 issue #158 冻结；前端 mock 与 `liability-balance` 的借款/贷款拆分依赖 mock 数据中的类别 16
+
+### LOG-Z_Wen-20261206-04
+
+- **时间**：2026-12-06 20:10（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（账单作废）/ `feat/m2-unmatched-repayment-void` / #175
+- **任务**：修复 issue #175「未匹配原账单的还款无法删除」
+- **关键提示词**：issue 复现「在花呗还款150元」找不到原账单时生成 repayment 记录，明细里只有「编辑」且弹窗对 repayment 禁用，无作废入口
+- **代理做了什么**：
+  - `backend/src/modules/ledger/transaction-edit.ts`：`EditRow` 与 `findTransaction` 补 `matched_transaction_id`；`voidTransactionById` 对 `entry_type='repayment'` 且 `matched_transaction_id IS NULL` 的未匹配还款放行作废，已匹配还款与其他中性记录仍 422；贷款原单保留「有已确认还款则拒绝」
+  - `frontend/src/composables/use-unmatched-repayment-void.ts`（新增）：`isVoidable` / `voidRepayment`，二次确认后调用 `voidTransaction` 并刷新列表与进度条；401 唤起登录、其他错误内联展示
+  - `frontend/src/views/TransactionsView.vue`：未匹配还款行在「编辑」后新增「作废」按钮（行内 200 行不超标），错误提示复用 `alert-error`
+  - `frontend/src/mock/edit.ts`：mock 作废规则与后端对齐（未匹配 repayment 可作废）
+  - `docs/contracts/module2-interface-v1.md` §2.7：写明未匹配还款允许 void、已匹配还款仍拒绝；按 review 要求补 contract-change issue **#177** 并升 **v1.19**（头部/§5 变更条目、`#interest` 保留说明）
+  - 测试：`backend/test/m2/repayment-void.test.ts`（4 例：作废成功且统计/负债不变、已匹配拒绝、有还款的 loan 拒绝、跨用户 404——另一用户名下插入真实未匹配还款后断言 404 且记录未变），并更新 `transaction-edit.test.ts` 保留 PATCH 拒绝与幂等返回
+- **决策**：只放行「未匹配」这一最小路径，不引入已匹配还款的回滚/重算（那会牵动 `settled_at`、`#interest` 与负债余额，属另一个变更）；作废后仅软删状态，统计与负债自动排除
+- **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 50 文件 **487 例**、frontend 44 文件 **232 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 331.22 kB / css 98.27 kB）
+- **人工审核**：请 Tarnishedtaffy 复审
+- **遗留问题**：已匹配还款的撤销（重算 `settled_at`、清 `${idempotencyKey}#interest`）未实现；编辑弹窗仍不承载已匹配还款的作废
+
+### LOG-Z_Wen-20261206-05
+
+- **时间**：2026-12-06 20:45（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（账单作废）/ `feat/m2-unmatched-repayment-void` / #175、#176
+- **任务**：收口 #176 评审后的两个前端侧问题（mianyoubiaoqing review 6210619112）
+- **代理做了什么**：
+  - `frontend/app-unmatched-repayment-void.test.ts`：新增 `removeAppendedTransactions()`，在 afterEach 中从共享 `storeTransactions` 移除两条测试记录，避免同 worker 的列表/统计用例读到脏数据
+  - `frontend/src/composables/use-unmatched-repayment-void.ts`：`voidRepayment` 入口增加 `if (voidingId.value !== null) return;`，同一时刻只允许一条作废请求
+  - `frontend/src/views/TransactionsView.vue`：作废按钮在任意作废进行中统一禁用（`voidingId !== null`），避免前一请求 finally 提前清掉后一行的禁用态
+  - 本地：frontend typecheck 0、44 文件 232 例全过；backend 487 例不受影响
+- **决策**：并发锁只做最小必要改动（单 `voidingId` + 入口守卫），不引入 Set 维护多在途 id（一次只允许一条作废足够）
+- **验证**：`pnpm --filter frontend typecheck` 0；`pnpm --filter frontend test` 44 文件/232 例全过
+- **人工审核**：Tarnishedtaffy 已 APPROVED（6210623279），合并后关闭 #177
