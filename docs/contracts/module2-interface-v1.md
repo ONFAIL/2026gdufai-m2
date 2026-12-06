@@ -546,7 +546,7 @@ POST /api/transactions/tx_xxx/void
 
 - PATCH 请求体必须是普通对象，且至少包含 `categoryId` / `amountCents` / `merchant` / `occurredAt` 之一，否则 `422 INVALID_QUERY_PARAM`（`field: body`）；
 - 仅 `status='confirmed'` 的账单可修改；已作废账单返回 `422 INVALID_QUERY_PARAM`（`field: status`）；
-- 中性记录 `refund` / `repayment` 不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 的撤销由 PR-C 承载（PR-C 落地后允许作废，重算原贷款 `settled_at`，并作废 `${idempotencyKey}#interest` 记录），本端点届时扩展；
+- 中性记录 `refund` 不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 不允许 PATCH，但 `matchedTransactionId = null` 的未匹配还款允许 void（#175，误录后可直接撤回，作废后不计入统计与负债）。已匹配原账单的还款仍返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；撤销已匹配还款、重算原贷款 `settled_at` 并作废 `${idempotencyKey}#interest` 记录由后续变更承载；
 - `entry_type='loan'` 的负债原单：不允许修改类别（`422 INVALID_QUERY_PARAM`，`field: categoryId`）；无已确认本金还款且 `status='confirmed'` 时，允许 PATCH 金额 / 商户 / 时间，也允许 void；已有已确认本金还款时 PATCH / void 均返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）。PATCH 不改 `settled_at`，剩余本金按新金额计算；
 - 校验顺序：先判 `entry_type`，再判 `status`；两者同时命中时返回 `field: entryType`；
 - 作废原贷款：关联还款与利息记录保留，但不再参与剩余本金计算；

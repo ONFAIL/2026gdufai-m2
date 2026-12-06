@@ -14,11 +14,11 @@ import TransactionsQueryToolbar, { type QuickScope } from '../components/transac
 import type { TransactionItem } from '../types/contract';
 import { formatTransactionAnomalyReason } from '../components/transactions/tx-anomaly';
 import { buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent, nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState } from '../components/transactions/tx-query-helpers';
+import { useUnmatchedRepaymentVoid } from '../composables/use-unmatched-repayment-void';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const router = inject(routerKey, null);
-const quickScope = ref<QuickScope>('all');
-const sortMode = ref<SortMode>('time_desc');
+const quickScope = ref<QuickScope>('all'); const sortMode = ref<SortMode>('time_desc');
 const focusedId = ref<string | null>(null);
 const hoveredId = ref<string | null>(null);
 const galaxyPaused = ref(false);
@@ -30,6 +30,7 @@ const {
   categories, loadCategories, selectedCategoryIds, selectedEntryType, keyword, timeFilter,
   filterOpen, filterSummary, items, summary, segmentItems, hasMore, loading, error, fetchList,
 } = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
+const { voidingId, actionError, isVoidable, voidRepayment } = useUnmatchedRepaymentVoid({ refresh: () => fetchList(true, true), onUnauthorized: openAccessPanel });
 
 const selectCatModel = computed<number | null>({ get: () => selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null, set: (val) => { selectedCategoryIds.value = val === null ? [] : [val]; } });
 const visibleItems = computed(() => filterAndSortTransactions(items.value, '', quickScope.value, sortMode.value, selectedCategoryIds.value));
@@ -136,6 +137,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
                 <span class="time">{{ tx.occurredDate }}</span>
                 <AmountText :cents="tx.amountCents" :direction="tx.direction" />
                 <button type="button" class="edit-mini" :disabled="(tx.entryType ?? 'normal') === 'refund' || (tx.entryType ?? 'normal') === 'repayment'" :title="(tx.entryType ?? 'normal') === 'refund' || (tx.entryType ?? 'normal') === 'repayment' ? '退款/还款记录不可直接编辑' : '编辑账单'" @click.stop.prevent="editingTx = tx">编辑</button>
+                <button v-if="isVoidable(tx)" type="button" class="edit-mini" :disabled="voidingId === tx.id" title="作废这笔未匹配原账单的还款" @click.stop.prevent="voidRepayment(tx)">{{ voidingId === tx.id ? '作废中…' : '作废' }}</button>
                 <span class="chevron" aria-hidden="true"></span>
               </span>
             </summary>
@@ -151,7 +153,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
             <TransactionReceipt v-if="openReceipts.has(tx.id)" :transaction-id="tx.id" :has-receipt="Boolean(tx.sourceRef)" />
           </details>
         </div>
-        <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+        <p v-if="actionError || error" class="alert-error" role="alert">{{ actionError ?? error }}</p>
         <button v-if="hasMore" type="button" class="btn" :disabled="loading" @click="fetchList(false)">
           {{ loading ? '加载中...' : error ? '重试加载更多' : '加载更多' }}
         </button>

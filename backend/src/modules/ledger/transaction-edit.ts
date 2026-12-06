@@ -15,6 +15,7 @@ interface EditRow {
   category_id: number | null;
   status: string;
   entry_type: string;
+  matched_transaction_id: string | null;
 }
 
 function invalid(message: string, field: string): never {
@@ -29,7 +30,7 @@ function findTransaction(db: Db, id: string, userId: string): EditRow | null {
   const row = db
     .prepare(
       `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.occurred_at, t.category_id,
-              t.status, t.entry_type
+              t.status, t.entry_type, t.matched_transaction_id
          FROM transactions t WHERE t.id = ? AND t.user_id = ?`
     )
     .get(id, userId) as EditRow | undefined;
@@ -293,13 +294,14 @@ export function voidTransactionById(db: Db, id: string, userId: string, emailEna
   if (current === null) {
     throw transactionNotFound(id);
   }
-  if (current.entry_type !== 'normal') {
-    if (current.entry_type !== 'loan') {
-      invalid('中性记录不允许直接作废', 'entryType');
-    }
-    if (hasConfirmedRepayment(db, id)) {
-      invalid('已产生本金还款的负债账单不可作废', 'entryType');
-    }
+  const entryType = current.entry_type ?? 'normal';
+  // 未匹配原账单的还款是用户误录后的唯一可撤回路径：允许直接作废；已匹配的还款仍需保留关联。
+  const unmatchedRepayment = entryType === 'repayment' && current.matched_transaction_id === null;
+  if (!unmatchedRepayment && entryType !== 'normal' && entryType !== 'loan') {
+    invalid('中性记录不允许直接作废', 'entryType');
+  }
+  if (entryType === 'loan' && hasConfirmedRepayment(db, id)) {
+    invalid('已产生本金还款的负债账单不可作废', 'entryType');
   }
   if (current.status !== 'void') {
     db.transaction(() => {
