@@ -10,11 +10,17 @@ it('本地解析把贷款/借款到账记为收入', () => {
 });
 
 it('本地解析把还贷/利息/借出记为支出', () => {
-  for (const text of ['还贷款 200 元', '借款利息 50 元', '借给朋友 500 元', '贷款给朋友 500 元']) {
+  for (const text of [
+    '还贷款 200 元', '借款利息 50 元', '借给朋友 500 元', '贷款给朋友 500 元',
+    '贷款咨询费 200 元', '贷款服务费 200 元', '贷款评估费 200 元',
+    '贷款担保费 200 元', '贷款管理费 200 元',
+  ]) {
     expect(parseLocalCaptureText(text, anchor).direction).toBe('expense');
   }
 });
 
 it('利息收入保留收入', () => {
-  expect(parseLocalCaptureText('借款利息收入 50 元', anchor).direction).toBe('income');
+  for (const text of ['借款利息收入 50 元', '利息收益 50 元', '利息所得 50 元']) {
+    expect(parseLocalCaptureText(text, anchor).direction).toBe('income');
+  }
 });
