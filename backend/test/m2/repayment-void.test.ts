@@ -94,8 +94,13 @@ describe('未匹配原账单的还款可作废', () => {
 
     const after = await app.inject({ method: 'GET', url: '/api/stats?dimension=month&month=2026-11' });
     const afterLiability = await app.inject({ method: 'GET', url: '/api/stats/liability-balance' });
-    expect(after.json()).toEqual(before.json());
-    expect(afterLiability.json()).toEqual(beforeLiability.json());
+    // generatedAt/asOf 是响应时刻，跨秒/跨天会变化，比较业务字段即可
+    const { generatedAt: _beforeGeneratedAt, ...beforeStats } = before.json() as { generatedAt: string };
+    const { generatedAt: _afterGeneratedAt, ...afterStats } = after.json() as { generatedAt: string };
+    expect(afterStats).toEqual(beforeStats);
+    const { asOf: _beforeAsOf, ...beforeBalance } = beforeLiability.json() as { asOf: string };
+    const { asOf: _afterAsOf, ...afterBalance } = afterLiability.json() as { asOf: string };
+    expect(afterBalance).toEqual(beforeBalance);
 
     const list = await app.inject({ method: 'GET', url: '/api/transactions?entryType=all&limit=50' });
     const ids = (list.json() as { items: { id: string }[] }).items.map(item => item.id);
