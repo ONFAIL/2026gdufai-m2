@@ -196,6 +196,27 @@ describe('类别 reassign', () => {
       .prepare('SELECT category_id FROM transactions WHERE id = ?')
       .get(otherTx) as { category_id: number };
     expect(moved.category_id).toBe(targetId);
+
+    db.prepare(
+      `INSERT INTO budgets (user_id, month, scope, category_id, amount_cents, alert_thresholds, created_at, updated_at)
+       VALUES ('u_other', '2026-11', 'category', ?, 50000, '[80,100]', '2026-11-01T00:00:00+08:00', '2026-11-01T00:00:00+08:00')`
+    ).run(targetId);
+    db.prepare(
+      'INSERT INTO user_category_rules (user_id, pattern, category_id, hit_count, last_used_at) VALUES (?, ?, ?, 1, ?)'
+    ).run('u_other', '某商户', targetId, '2026-11-14T12:00:00+08:00');
+
+    const removed = await request('DELETE', `/api/categories/${sourceId}`);
+    expect(removed.status).toBe(204);
+
+    const refs = db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM transactions WHERE category_id = ?) AS transactions,
+           (SELECT COUNT(*) FROM budgets WHERE category_id = ?) AS budgets,
+           (SELECT COUNT(*) FROM user_category_rules WHERE category_id = ?) AS rules`
+      )
+      .get(sourceId, sourceId, sourceId) as { transactions: number; budgets: number; rules: number };
+    expect(refs).toEqual({ transactions: 0, budgets: 0, rules: 0 });
   });
 
   it('预设类别作为迁移源返回 403', async () => {

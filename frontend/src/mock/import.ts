@@ -10,6 +10,7 @@ import type {
 import { normalizeIsoOffset, toDateKey } from '../utils/datetime';
 import { yuanToCents } from '../utils/money';
 import { appendMockTransaction } from './db';
+import { MOCK_CATEGORIES } from './data';
 import {
   confirmedByIdempotencyKey,
   evaluateRefund,
@@ -18,7 +19,31 @@ import {
   nextMockTransactionId,
 } from './refund';
 
-/** 方向缺失时按文本兜底，对齐后端按类别/关键词推导方向的口径。 */
+type NeutralIntent = 'repayment' | 'loan' | 'interest';
+
+/** 方向缺失时按文本兜底，对齐后端「还款/贷款走中性或负债、普通收支按关键词」的口径。 */
+function detectNeutralIntent(record: ImportRecord): NeutralIntent | null {
+  if (record.direction !== null) return null;
+  const text = record.rawText;
+  if (/还款|还贷|偿还|还借款|还本金/.test(text)) return 'repayment';
+  if (/利息|手续费/.test(text)) return 'interest';
+  if (/贷款|借款|网贷|放款|下款|借入|借到|借钱/.test(text)) return 'loan';
+  return null;
+}
+
+function findMockCategoryByName(name: string): CategoryItem | null {
+  for (const cat of MOCK_CATEGORIES) if (cat.name === name) return cat;
+  return null;
+}
+
+/** 中性/负债意图对应的类别：还款→本金还款、贷款→贷款、借款→借款、利息→贷款利息。 */
+function resolveNeutralCategory(intent: NeutralIntent, record: ImportRecord): CategoryItem | null {
+  if (intent === 'repayment') return findMockCategoryByName('本金还款');
+  if (intent === 'interest') return findMockCategoryByName('贷款利息');
+  const isLoan = /贷款|网贷|放款|下款/.test(record.rawText);
+  return findMockCategoryByName(isLoan ? '贷款' : '借款');
+}
+
 function inferDirection(record: ImportRecord): Direction | null {
   if (record.direction !== null) return record.direction;
   const text = record.rawText;
@@ -65,8 +90,14 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
   }
 
   const feedback: FeedbackItem[] = [];
-  const effectiveDirection = inferDirection(record);
-  if (!isRefund && effectiveDirection === null) {
+  const neutralIntent = isRefund ? null : detectNeutralIntent(record);
+  const effectiveDirection: Direction | null =
+    neutralIntent === null
+      ? inferDirection(record)
+      : neutralIntent === 'loan'
+        ? 'income'
+        : 'expense';
+  if (!isRefund && neutralIntent === null && effectiveDirection === null) {
     feedback.push({ field: 'direction', code: 'MISSING_DIRECTION', severity: 'blocking' });
   }
   if (amountMissing) {
@@ -76,8 +107,12 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
     feedback.push({ field: 'occurredAt', code: 'MISSING_TIME', severity: 'blocking' });
   }
 
-  const cat = inferCategory(record, effectiveDirection ?? 'expense');
+  const cat =
+    (neutralIntent === null ? null : resolveNeutralCategory(neutralIntent, record)) ??
+    inferCategory(record, effectiveDirection ?? 'expense');
   const categoryRef = { id: cat.id, name: cat.name, kind: cat.kind };
+  const entryType =
+    neutralIntent === 'repayment' ? 'repayment' : neutralIntent === 'loan' ? 'loan' : 'normal';
 
   if (feedback.length > 0) {
     const nextRound = (followupRoundByKey.get(record.idempotencyKey) ?? 0) + 1;
@@ -111,6 +146,9 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
   const finalOccurredAt = normalizedOccurredAt as string;
   appendMockTransaction({
     id: txId,
+    entryType,
+    matchedTransactionId: null,
+    settledAt: null,
     direction: effectiveDirection ?? 'expense',
     amountCents,
     merchant: record.merchant,
