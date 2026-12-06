@@ -21,9 +21,12 @@ const confirmVoid = ref(false);
 
 const expenseCats = computed(() => props.categories.filter(c => c.kind === 'expense' && c.isActive));
 const incomeCats = computed(() => props.categories.filter(c => c.kind === 'income' && c.isActive));
+const liabilityCats = computed(() => props.categories.filter(c => c.kind === 'liability' && c.isActive));
 const selectedCategory = computed(() => props.categories.find(c => c.id === categoryId.value) ?? null);
+const categoryDirection = (cat: CategoryItem | null | undefined): 'expense' | 'income' =>
+  cat?.direction ?? (cat?.kind === 'income' ? 'income' : 'expense');
 const directionSwitchHint = computed(() =>
-  Boolean(props.transaction && selectedCategory.value && selectedCategory.value.kind !== props.transaction.direction),
+  Boolean(props.transaction && selectedCategory.value && categoryDirection(selectedCategory.value) !== props.transaction.direction),
 );
 const isDialogOpen = (el: DialogElement) => Boolean(el.open || el.props?.open);
 
@@ -42,7 +45,7 @@ watch(() => [props.open, props.transaction] as const, async ([isOpen, tx]) => {
   if (!isOpen || !tx) return;
   merchant.value = isPlaceholderMerchant(tx.merchant) ? '' : (tx.merchant ?? '');
   amountYuan.value = toYuanInput(tx.amountCents);
-  categoryId.value = tx.category?.id ?? props.categories.find(c => c.kind === tx.direction && c.isActive)?.id ?? null;
+  categoryId.value = tx.category?.id ?? props.categories.find(c => categoryDirection(c) === tx.direction && c.isActive)?.id ?? null;
   occurredAt.value = toDatetimeLocal(tx.occurredAt) || deviceDateTimeLocal();
   error.value = null;
   confirmVoid.value = false;
@@ -116,10 +119,11 @@ async function handleVoid(): Promise<void> {
           <select id="tx-edit-category" v-model.number="categoryId">
             <optgroup label="支出类别"><option v-for="c in expenseCats" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
             <optgroup label="收入类别"><option v-for="c in incomeCats" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
+            <optgroup v-if="liabilityCats.length" label="负债类别"><option v-for="c in liabilityCats" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           </select>
         </label>
       </div>
-      <p v-if="directionSwitchHint" class="hint-warn">切换至{{ selectedCategory?.kind === 'income' ? '收入' : '支出' }}类别后，保存将同步更新收支方向。</p>
+      <p v-if="directionSwitchHint" class="hint-warn">切换至{{ categoryDirection(selectedCategory) === 'income' ? '收入' : '支出' }}类别后，保存将同步更新收支方向。</p>
       <label class="field" for="tx-edit-time">
         <span>发生日期与时间</span>
         <input id="tx-edit-time" v-model="occurredAt" type="datetime-local" step="1" />

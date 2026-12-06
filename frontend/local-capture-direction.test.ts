@@ -1,0 +1,20 @@
+import { expect, it } from 'vitest';
+import { parseLocalCaptureText } from './src/utils/local-capture-parser';
+
+const anchor = '2026-11-16';
+
+it('本地解析把贷款/借款到账记为收入', () => {
+  for (const text of ['在某平台贷款200元', '向朋友借款 500 元', '借到 500 元', '借给我 500 元']) {
+    expect(parseLocalCaptureText(text, anchor).direction).toBe('income');
+  }
+});
+
+it('本地解析把还贷/利息/借出记为支出', () => {
+  for (const text of ['还贷款 200 元', '借款利息 50 元', '借给朋友 500 元', '贷款给朋友 500 元']) {
+    expect(parseLocalCaptureText(text, anchor).direction).toBe('expense');
+  }
+});
+
+it('利息收入保留收入', () => {
+  expect(parseLocalCaptureText('借款利息收入 50 元', anchor).direction).toBe('income');
+});

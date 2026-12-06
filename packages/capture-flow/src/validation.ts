@@ -1,7 +1,9 @@
-import type { CaptureContext, CaptureDraft, CaptureFeedback, CaptureResult, ImportBatch } from './types.ts';
+import type {
+  CaptureCategoryKind, CaptureContext, CaptureDraft, CaptureFeedback, CaptureResult, ImportBatch
+} from './types.ts';
 
 const DIRECTIONS = ['expense', 'income'];
-const CATEGORY_KINDS = ['expense', 'income', 'liability'];
+const CATEGORY_KINDS: CaptureCategoryKind[] = ['expense', 'income', 'liability'];
 const STATUSES = ['confirmed', 'pending_followup', 'duplicate', 'rejected'];
 
 function object(value: unknown): Record<string, unknown> {
@@ -28,9 +30,11 @@ function direction(value: unknown): CaptureDraft['direction'] {
 }
 
 /** M2 类别目录自 v1.17 起允许 liability；不能复用收支方向的校验。 */
-function categoryKind(value: unknown): 'expense' | 'income' | 'liability' {
-  if (typeof value !== 'string' || !CATEGORY_KINDS.includes(value)) throw new Error('M2 类别数据无效。');
-  return value as 'expense' | 'income' | 'liability';
+function categoryKind(value: unknown): CaptureCategoryKind {
+  if (typeof value !== 'string' || !CATEGORY_KINDS.includes(value as CaptureCategoryKind)) {
+    throw new Error('M2 类别数据无效。');
+  }
+  return value as CaptureCategoryKind;
 }
 
 function confidence(value: unknown): number | null {

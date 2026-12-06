@@ -42,6 +42,8 @@ export interface CaptureFeedback {
   candidates?: { id: number; name: string }[];
 }
 
+export type CaptureCategoryKind = 'expense' | 'income' | 'liability';
+
 /** 契约 §1.4 的单条处理结果；未知响应在进入流程前做运行时检查。 */
 export interface CaptureResult {
   recordId: string;
@@ -49,7 +51,7 @@ export interface CaptureResult {
   transactionId: string | null;
   direction: CaptureDraft['direction'];
   occurredAt: string | null;
-  category: { id: number; name: string; kind: 'expense' | 'income' | 'liability' } | null;
+  category: { id: number; name: string; kind: CaptureCategoryKind } | null;
   confidence: number | null;
   feedback: CaptureFeedback[];
 }
