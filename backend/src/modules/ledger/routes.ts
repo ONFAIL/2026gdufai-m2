@@ -148,7 +148,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       // 避免只按 RecordResult 的类别漏掉中性记录或利息记录触发的告警。
       // 退款/还款跨月匹配原单时，原账单所属月份也必须重算。
       const months = collectBudgetRecalcMonths(app.db, request.authUserId, imported.results);
-      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
+      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId, app.db);
       for (const month of months) {
         recalcBudgetsForMonthAll(app.db, request.authUserId, month, emailEnabled);
       }
@@ -274,7 +274,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       id,
       request.authUserId,
       (request.body ?? {}) as PatchTransactionInput,
-      isBudgetEmailEnabled(app.config, request.authUserId)
+      isBudgetEmailEnabled(app.config, request.authUserId, app.db)
     );
     refreshTransactionAnomaly(app.db, request.authUserId, id, app.config.audit ?? DEFAULT_AUDIT_CONFIG);
     return reply.send(result);
@@ -282,7 +282,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
 
   app.post('/api/transactions/:id/void', async (request, reply) => {
     const id = (request.params as { id: string }).id;
-    const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
+    const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId, app.db);
     const result = voidTransactionById(app.db, id, request.authUserId, emailEnabled);
     refreshTransactionAnomaly(app.db, request.authUserId, id, app.config.audit ?? DEFAULT_AUDIT_CONFIG);
     return reply.send(result);
@@ -317,7 +317,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     }
     const result = app.db.transaction(() => {
       const moved = reassignCategory(app.db, id, target as number, request.authUserId);
-      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
+      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId, app.db);
       recalcBudgetsForCategory(app.db, request.authUserId, target as number, emailEnabled);
       return moved;
     })();
