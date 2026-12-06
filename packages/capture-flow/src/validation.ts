@@ -1,6 +1,7 @@
 import type { CaptureContext, CaptureDraft, CaptureFeedback, CaptureResult, ImportBatch } from './types.ts';
 
 const DIRECTIONS = ['expense', 'income'];
+const CATEGORY_KINDS = ['expense', 'income', 'liability'];
 const STATUSES = ['confirmed', 'pending_followup', 'duplicate', 'rejected'];
 
 function object(value: unknown): Record<string, unknown> {
@@ -24,6 +25,12 @@ function direction(value: unknown): CaptureDraft['direction'] {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string' || !DIRECTIONS.includes(value)) throw new Error('收支方向无效。');
   return value as 'expense' | 'income';
+}
+
+/** M2 类别目录自 v1.17 起允许 liability；不能复用收支方向的校验。 */
+function categoryKind(value: unknown): 'expense' | 'income' | 'liability' {
+  if (typeof value !== 'string' || !CATEGORY_KINDS.includes(value)) throw new Error('M2 类别数据无效。');
+  return value as 'expense' | 'income' | 'liability';
 }
 
 function confidence(value: unknown): number | null {
@@ -122,7 +129,7 @@ function readResult(value: unknown): CaptureResult {
   }
   let category: CaptureResult['category'] = null;
   if (data.category !== null && data.category !== undefined) {
-    const item = object(data.category), kind = direction(item.kind);
+    const item = object(data.category), kind = categoryKind(item.kind);
     if (!Number.isInteger(item.id) || Number(item.id) <= 0 || !kind) throw new Error('M2 类别数据无效。');
     category = { id: Number(item.id), name: requiredText(item.name, '类别名称'), kind };
   }

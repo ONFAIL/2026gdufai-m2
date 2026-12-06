@@ -239,10 +239,35 @@ describe('负债类别与当前负债余额', () => {
       }
     });
     expect(res.statusCode).toBe(201);
+    expect(res.json().results[0]?.category).toMatchObject({ id: 12, kind: 'liability' });
     const row = db
       .prepare("SELECT entry_type, category_id FROM transactions WHERE idempotency_key = ?")
       .get('u_001::key_liability_1') as { entry_type: string; category_id: number };
     expect(row).toMatchObject({ entry_type: 'loan', category_id: 12 });
+  });
+
+  it('贷款类别与支出方向不一致时返回待追问', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/transactions/import',
+      payload: {
+        version: 1,
+        batchId: 'b_liability_mismatch',
+        sentAt: '2026-12-06T10:00:00+08:00',
+        records: [{
+          recordId: 'rec_liability_mismatch', userId: 'u_001', direction: 'expense',
+          amount: 200, merchant: '花呗', occurredAt: '2026-12-06T09:00:00+08:00',
+          chatAt: null, rawText: '在花呗贷款200元', modality: 'text', sourceRef: null,
+          confidence: 0.9, idempotencyKey: 'key_liability_mismatch'
+        }]
+      }
+    });
+    expect(res.statusCode).toBe(201);
+    const result = res.json().results[0];
+    expect(result).toMatchObject({ status: 'pending_followup' });
+    expect(result.feedback).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'CATEGORY_KIND_MISMATCH', severity: 'blocking' })
+    ]));
   });
 
 

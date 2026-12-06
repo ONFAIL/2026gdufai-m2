@@ -49,7 +49,7 @@ export interface CaptureResult {
   transactionId: string | null;
   direction: CaptureDraft['direction'];
   occurredAt: string | null;
-  category: { id: number; name: string; kind: 'expense' | 'income' } | null;
+  category: { id: number; name: string; kind: 'expense' | 'income' | 'liability' } | null;
   confidence: number | null;
   feedback: CaptureFeedback[];
 }

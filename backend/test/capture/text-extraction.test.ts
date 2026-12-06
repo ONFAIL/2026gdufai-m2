@@ -5,6 +5,8 @@ import {
   PROMPT_VERSION_TEXT,
   type CaptureAiProvider
 } from '../../src/modules/capture/index.ts';
+import { normalizeLoanDirection } from '../../src/modules/capture/normalizers.ts';
+import { parseExtractedDrafts } from '../../src/modules/capture/schema.ts';
 
 const REFERENCE_TIME = '2026-11-19T12:00:00+08:00';
 
@@ -346,5 +348,33 @@ describe('M1 第一阶段：文字记账抽取', () => {
     if (!outcome.ok) return;
     expect(outcome.drafts[0]!.merchant).toBe('清河茶饮店');
     expect(outcome.drafts[0]!.rawText).toBe('小票明细\n清河茶饮店 招牌奶茶 26.50 元 2026-11-19');
+  });
+
+  it('贷款到账兜底为收入，还款与借款费用兜底为支出', () => {
+    expect(normalizeLoanDirection('expense', '在花呗贷款200元')).toBe('income');
+    expect(normalizeLoanDirection(null, '借到 500 元')).toBe('income');
+    expect(normalizeLoanDirection('income', '还花呗贷款200元')).toBe('expense');
+    expect(normalizeLoanDirection('income', '借款利息 50 元')).toBe('expense');
+    expect(normalizeLoanDirection('income', '借款给朋友 500 元')).toBe('expense');
+    expect(normalizeLoanDirection('income', '借给朋友 500 元')).toBe('expense');
+    expect(normalizeLoanDirection(null, '向朋友借款 500 元')).toBe('income');
+    expect(normalizeLoanDirection('income', '借款利息收入 50 元')).toBe('income');
+    expect(normalizeLoanDirection('expense', '收到借款利息 50 元')).toBe('income');
+    expect(normalizeLoanDirection('expense', '贷款咨询费 200 元')).toBe('expense');
+    expect(normalizeLoanDirection('expense', '贷款评估费 200 元')).toBe('expense');
+    expect(normalizeLoanDirection('expense', '贷款给朋友 500 元')).toBe('expense');
+    expect(normalizeLoanDirection('expense', '银行放款给我 5000 元')).toBe('income');
+    expect(normalizeLoanDirection('expense', '借款给我 500 元')).toBe('income');
+    expect(normalizeLoanDirection('expense', '午饭 24.5 元')).toBe('expense');
+  });
+
+  it('抽取结果对贷款文本应用方向兜底', () => {
+    const drafts = parseExtractedDrafts(JSON.stringify({
+      records: [{
+        amount: 200, merchant: '花呗', occurredAt: null, direction: 'expense',
+        confidence: null, rawText: '在花呗贷款200元'
+      }]
+    }), { modality: 'text', sourceRef: null });
+    expect(drafts[0]?.direction).toBe('income');
   });
 });

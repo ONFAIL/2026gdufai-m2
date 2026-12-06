@@ -164,4 +164,46 @@ describe('M1 确认界面流程适配', () => {
     expect(flow.prepare([draft])).toBe(true);
     expect(flow.snapshot.value.records[0]!.record.idempotencyKey).not.toBe(oldKey);
   });
+
+  it('接受 M2 负债类别回执，不误判为收支方向无效', async () => {
+    const client = vi.fn(async (batch: ImportBatch) => ({
+      batchId: batch.batchId,
+      results: batch.records.map(record => ({
+        ...result(record), direction: 'income',
+        category: { id: 12, name: '贷款', kind: 'liability' }
+      }))
+    }));
+    const flow = setup(client);
+    flow.prepare([{ ...draft, rawText: '在花呗贷款200元', amount: 200, merchant: '花呗', direction: 'income' }]);
+    await flow.confirm();
+    expect(flow.snapshot.value.phase).toBe('complete');
+    expect(flow.snapshot.value.error).toBeNull();
+    expect(flow.snapshot.value.records[0]?.result?.category?.kind).toBe('liability');
+  });
+
+  it('待追问记录修改方向后清除旧反馈并按新方向重发', async () => {
+    let calls = 0;
+    const client = vi.fn(async (batch: ImportBatch) => {
+      calls += 1;
+      return {
+        batchId: batch.batchId,
+        results: batch.records.map(record => calls === 1
+          ? { ...result(record), status: 'pending_followup', transactionId: null,
+              feedback: [{ field: 'direction', code: 'CATEGORY_KIND_MISMATCH', severity: 'blocking' }] }
+          : { ...result(record), direction: 'income', category: { id: 12, name: '贷款', kind: 'liability' } })
+      };
+    });
+    const flow = setup(client);
+    flow.prepare([{ ...draft, rawText: '在花呗贷款200元', amount: 200, merchant: '花呗', direction: 'expense' }]);
+    await flow.confirm();
+    expect(flow.snapshot.value.phase).toBe('pending_followup');
+    const recordId = flow.snapshot.value.records[0]!.record.recordId;
+    expect(flow.snapshot.value.records[0]?.messages.some(message => message.field === 'direction')).toBe(true);
+    expect(flow.update(recordId, { direction: 'income' })).toBe(true);
+    expect(flow.snapshot.value.records[0]?.result?.direction).toBe('income');
+    expect(flow.snapshot.value.records[0]?.messages.some(message => message.field === 'direction')).toBe(false);
+    await flow.confirm();
+    expect(client.mock.calls[1]?.[0].records[0]?.direction).toBe('income');
+    expect(flow.snapshot.value.phase).toBe('complete');
+  });
 });

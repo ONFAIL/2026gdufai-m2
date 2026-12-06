@@ -64,8 +64,14 @@ export function createCaptureSession(deps: CaptureDependencies): CaptureSession 
     const item = state.records.find(row => row.record.recordId === recordId);
     if (!item) throw new Error('找不到需要修改的记录。');
     if (item.result && item.result.status !== 'pending_followup') throw new Error('该记录已处理完成，不能再次提交。');
-    const draft = readDraft({ ...item.record, ...readPatch(patch) });
+    const changes = readPatch(patch);
+    const draft = readDraft({ ...item.record, ...changes });
     item.record = { ...item.record, ...draft };
+    if (item.result?.status === 'pending_followup') {
+      item.result = { ...item.result, direction: draft.direction, occurredAt: draft.occurredAt };
+      const edited = new Set(Object.keys(changes));
+      item.messages = item.messages.filter(message => !message.field || !edited.has(message.field));
+    }
     state.error = null;
     return getSnapshot();
   };

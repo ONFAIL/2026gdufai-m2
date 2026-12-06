@@ -104,9 +104,7 @@ export function applyPatchedInlineRow(row: InlineDraftItemState, updated: Patche
       ...row.result,
       direction: updated.direction,
       occurredAt: updated.occurredAt,
-      category: updated.category
-        ? { ...updated.category, kind: updated.category.kind as 'expense' | 'income' }
-        : null
+      category: updated.category ? { ...updated.category } : null
     };
   }
 }
