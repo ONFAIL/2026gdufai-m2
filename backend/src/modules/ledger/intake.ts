@@ -444,7 +444,11 @@ function persistUnmatchedSpecial(
   categories: CategoryRow[]
 ): RecordResult {
   const direction: Direction = kind === 'refund' ? 'income' : 'expense';
-  const category = specialFallbackCategory(categories, direction);
+  // 未匹配原账单的还款与 008 迁移回填保持一致：优先归入「本金还款」，缺失时再退回「其他」。
+  const category =
+    kind === 'repayment'
+      ? (repaymentCategory(categories) ?? specialFallbackCategory(categories, direction))
+      : specialFallbackCategory(categories, direction);
   const principalCents = kind === 'repayment' ? (record.principalCents ?? resolved.amountCents) : null;
   return persistNeutralWithHeal(db, batch, record, round, () => {
     const neutral = persistSpecialEntry(

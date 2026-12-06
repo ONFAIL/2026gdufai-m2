@@ -5,13 +5,24 @@ import { MOCK_CATEGORIES } from './data';
 import { storeTransactions } from './store';
 
 /**
- * 模拟修改已确认普通账单（对齐 backend/src/modules/ledger/transaction-edit.ts）。
+ * 模拟修改账单（对齐 backend/src/modules/ledger/transaction-edit.ts）：
+ * - normal 可改类别/金额/商户/时间，但不能改成负债类别；
+ * - loan 可改金额/商户/时间，但不允许改类别，且已有已确认还款时不可修改；
+ * - refund/repayment 不可修改。
  */
 export function mockPatchTransaction(id: string, input: PatchTransactionInput): PatchedTransaction {
   const tx = storeTransactions.find(item => item.id === id);
   if (!tx) throw createApiError('TRANSACTION_NOT_FOUND', `账单 ${id} 不存在`, 'id');
-  if ((tx.entryType ?? 'normal') !== 'normal') {
+  const entryType = tx.entryType ?? 'normal';
+  const isLoan = entryType === 'loan';
+  if (entryType !== 'normal' && !isLoan) {
     throw createApiError('INVALID_QUERY_PARAM', '中性记录不允许直接修改', 'entryType');
+  }
+  if (isLoan && input.categoryId !== undefined) {
+    throw createApiError('INVALID_QUERY_PARAM', '负债账单不允许修改类别', 'categoryId');
+  }
+  if (isLoan && storeTransactions.some(item => item.entryType === 'repayment' && item.matchedTransactionId === id && item.status === 'confirmed')) {
+    throw createApiError('INVALID_QUERY_PARAM', '已产生本金还款的负债账单不可修改', 'entryType');
   }
   if (tx.status !== 'confirmed') {
     throw createApiError('INVALID_QUERY_PARAM', '已作废的账单不可修改', 'status');
@@ -19,6 +30,9 @@ export function mockPatchTransaction(id: string, input: PatchTransactionInput): 
   if (input.categoryId !== undefined) {
     const cat = MOCK_CATEGORIES.find(c => c.id === input.categoryId);
     if (!cat) throw createApiError('CATEGORY_NOT_FOUND', `类别 ${input.categoryId} 不存在`, 'categoryId');
+    if (cat.kind === 'liability') {
+      throw createApiError('INVALID_QUERY_PARAM', '负债类别不能用于普通账单', 'categoryId');
+    }
     tx.category = { id: cat.id, name: cat.name, color: cat.color, icon: cat.icon };
     tx.direction = cat.kind === 'income' ? 'income' : 'expense';
   }
@@ -61,8 +75,11 @@ export function mockVoidTransaction(id: string): VoidTransactionResult {
   if (!tx) throw createApiError('TRANSACTION_NOT_FOUND', `账单 ${id} 不存在`, 'id');
   const entryType = tx.entryType ?? 'normal';
   const unmatchedRepayment = entryType === 'repayment' && !tx.matchedTransactionId;
-  if (!unmatchedRepayment && entryType !== 'normal') {
+  if (!unmatchedRepayment && entryType !== 'normal' && entryType !== 'loan') {
     throw createApiError('INVALID_QUERY_PARAM', '中性记录不允许直接作废', 'entryType');
+  }
+  if (entryType === 'loan' && storeTransactions.some(item => item.entryType === 'repayment' && item.matchedTransactionId === id && item.status === 'confirmed')) {
+    throw createApiError('INVALID_QUERY_PARAM', '已产生本金还款的负债账单不可作废', 'entryType');
   }
   tx.status = 'void';
   return { id: tx.id, status: 'void' };

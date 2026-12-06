@@ -653,6 +653,30 @@ describe('POST /api/transactions/import', () => {
     });
   });
 
+  it('未匹配原账单的还款：兜底归入「本金还款」类别（与 008 回填一致）', async () => {
+    const key = 'k-unmatched-repayment-category';
+    const payload = record({ idempotencyKey: key, rawText: '还款 150', amount: 150 });
+
+    const first = await send([payload]);
+    expect(first.body.results[0].status).toBe('pending_followup');
+    expect(first.body.results[0].feedback).toContainEqual({
+      field: 'originalTransactionId',
+      code: 'MISSING_ORIGINAL_TRANSACTION',
+      severity: 'blocking'
+    });
+
+    const second = await send([payload]);
+    const item = second.body.results[0];
+    expect(item.status).toBe('confirmed');
+    expect(item.matchedTransactionId).toBeNull();
+    expect(item.category).toMatchObject({ name: '本金还款', kind: 'liability' });
+    expect(item.feedback).toContainEqual({
+      field: 'originalTransactionId',
+      code: 'ORIGINAL_NOT_FOUND_RECORDED',
+      severity: 'warning'
+    });
+  });
+
   it('原账单超过 30 天仍可匹配（v1.5 取消匹配窗口）', async () => {
     const original = await send([
       record({

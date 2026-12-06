@@ -18,6 +18,15 @@ import {
   nextMockTransactionId,
 } from './refund';
 
+/** 方向缺失时按文本兜底，对齐后端按类别/关键词推导方向的口径。 */
+function inferDirection(record: ImportRecord): Direction | null {
+  if (record.direction !== null) return record.direction;
+  const text = record.rawText;
+  if (/还款|还贷|偿还|还借款|还本金|利息|手续费/.test(text)) return 'expense';
+  if (/贷款|借款|网贷|放款|下款|借入|借到|借钱/.test(text)) return 'income';
+  return null;
+}
+
 function inferCategory(record: ImportRecord, dir: Direction): CategoryItem {
   const text = `${record.merchant ?? ''} ${record.rawText}`;
   if (dir === 'income') {
@@ -56,7 +65,8 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
   }
 
   const feedback: FeedbackItem[] = [];
-  if (!isRefund && record.direction === null) {
+  const effectiveDirection = inferDirection(record);
+  if (!isRefund && effectiveDirection === null) {
     feedback.push({ field: 'direction', code: 'MISSING_DIRECTION', severity: 'blocking' });
   }
   if (amountMissing) {
@@ -66,9 +76,8 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
     feedback.push({ field: 'occurredAt', code: 'MISSING_TIME', severity: 'blocking' });
   }
 
-  const effectiveDirection: Direction = record.direction ?? 'expense';
-  const cat = inferCategory(record, effectiveDirection);
-  const categoryRef = { id: cat.id, name: cat.name, kind: cat.kind === 'income' ? ('income' as const) : ('expense' as const) };
+  const cat = inferCategory(record, effectiveDirection ?? 'expense');
+  const categoryRef = { id: cat.id, name: cat.name, kind: cat.kind };
 
   if (feedback.length > 0) {
     const nextRound = (followupRoundByKey.get(record.idempotencyKey) ?? 0) + 1;
@@ -78,7 +87,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
         recordId: record.recordId,
         status: 'rejected',
         transactionId: null,
-        direction: effectiveDirection,
+        direction: effectiveDirection ?? 'expense',
         occurredAt: normalizedOccurredAt,
         category: categoryRef,
         confidence: record.confidence,
@@ -89,7 +98,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
       recordId: record.recordId,
       status: 'pending_followup',
       transactionId: null,
-      direction: effectiveDirection,
+      direction: effectiveDirection ?? 'expense',
       occurredAt: normalizedOccurredAt,
       category: categoryRef,
       confidence: record.confidence,
@@ -102,7 +111,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
   const finalOccurredAt = normalizedOccurredAt as string;
   appendMockTransaction({
     id: txId,
-    direction: effectiveDirection,
+    direction: effectiveDirection ?? 'expense',
     amountCents,
     merchant: record.merchant,
     rawText: record.rawText,
@@ -120,7 +129,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
     recordId: record.recordId,
     status: 'confirmed',
     transactionId: txId,
-    direction: effectiveDirection,
+    direction: effectiveDirection ?? 'expense',
     occurredAt: finalOccurredAt,
     category: categoryRef,
     confidence: record.confidence ?? 0.9,

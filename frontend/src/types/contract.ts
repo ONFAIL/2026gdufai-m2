@@ -78,7 +78,7 @@ export interface ImportBatch {
 export interface ImportCategoryRef {
   id: number;
   name: string;
-  kind: Direction;
+  kind: CategoryKind;
 }
 
 export interface FeedbackItem {
@@ -161,6 +161,7 @@ export interface StatsBucket {
   period: string;
   expenseCents: number;
   incomeCents: number;
+  netCents: number;
   count: number;
   categories: StatsCategory[];
 }

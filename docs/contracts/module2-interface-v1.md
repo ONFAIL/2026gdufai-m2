@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.19（未匹配还款可作废，兼容 v1.18 / v1.17 / v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
-> 变更依据：contract-change issue #177（v1.19）；contract-change issue #151（v1.18）；contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.20（未匹配还款统一归入本金还款类别，兼容 v1.19 / v1.18 / v1.17 / v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
+> 变更依据：contract-change issue #179（v1.20）；contract-change issue #177（v1.19）；contract-change issue #151（v1.18）；contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`；v1.18 新增 §2.17 预算邮件个人邮箱设置（#151），验证码摘要使用独立 `EMAIL_CODE_SECRET`；v1.19 收窄 §2.7 作废口径：未匹配原账单的还款允许 void（#175 / #177）
+> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`；v1.18 新增 §2.17 预算邮件个人邮箱设置（#151），验证码摘要使用独立 `EMAIL_CODE_SECRET`；v1.19 收窄 §2.7 作废口径：未匹配原账单的还款允许 void（#175 / #177）；v1.20 统一 §1.4 未匹配还款归类为「本金还款」（与 008 回填一致，#178 / #179）
 
 ---
 
@@ -199,7 +199,7 @@
 | `ORIGINAL_NOT_FOUND` | 带了原账单 id 但不存在、已作废或非 normal（首轮） | blocking | 「没找到这笔原账单，请从账单列表重新选择」 |
 | `REFUND_RECORDED_NEUTRAL` | 退款已记录为中性，匹配到原账单 | warning | 「已记录为中性，不计入收支；原账单已自动作废」 |
 | `REPAYMENT_RECORDED_NEUTRAL` | 还款已记录为中性，匹配到原账单 | warning | 「已记录为中性，不计入收支；原贷款已标记结清（settled_at）」 |
-| `ORIGINAL_NOT_FOUND_RECORDED` | 未匹配到原账单，已归入「其他/其他收入」 | warning | 「没找到原账单，已记为其他且不计收支」 |
+| `ORIGINAL_NOT_FOUND_RECORDED` | 未匹配到原账单，已归入对应的中性类别（还款归「本金还款」，退款归「其他收入」） | warning | 「没找到原账单，已归入中性类别，且不计入收支」 |
 | `ORIGINAL_AMOUNT_ADJUSTED` | 退款金额小于原账单，已把原账单金额改为剩余金额（v1.5 仅退款；v1.4 历史还款也使用） | warning | 「已按差额调整原账单金额」 |
 | `REFUND_EXCESS_AS_INCOME` | 退款金额大于原账单，多余部分已计入收入 | warning | 「超出原账单的部分已计入收入」 |
 | `REPAYMENT_EXCESS_AS_EXPENSE` | **deprecated**：v1.5 起还款本金超额返回 `INVALID_BATCH`；该码仅解释 v1.4 历史回执 | warning | 「超出贷款本金的部分已计入支出」 |
@@ -1281,7 +1281,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.19**，contract-change issue #177；#151 为 v1.18；#158 为 v1.17；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.20**，contract-change issue #179；#177 为 v1.19；#151 为 v1.18；#158 为 v1.17；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；

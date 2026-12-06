@@ -81,11 +81,11 @@ it('编辑与重复提醒弹窗不静态绑定 :open，通过 showModal 进入�
   }
 });
 
-it('编辑负债账单时展示负债类别，且不误报方向切换', async () => {
+it('编辑负债账单时禁用类别选择且不展示负债下拉组，也不误报方向切换', async () => {
   const mounted = mountUi(TransactionEditDialog, {
     open: true,
     transaction: {
-      id: 'tx_loan', direction: 'income', amountCents: 20000, merchant: '某平台',
+      id: 'tx_loan', direction: 'income', amountCents: 20000, merchant: '某平台', entryType: 'loan',
       occurredAt: '2026-12-05T12:00:00+08:00', occurredDate: '2026-12-05',
       category: { id: 12, name: '贷款', color: '#22C55E', icon: 'bank' },
       categoryConfidence: 0.95, sourceModality: 'text', sourceRef: null, status: 'confirmed', anomalyFlag: false,
@@ -104,11 +104,13 @@ it('编辑负债账单时展示负债类别，且不误报方向切换', async (
   try {
     await settle();
     const select = findNode(mounted.root, 'tx-edit-category');
+    expect(select.props.disabled).toBe(true);
     const optionText = allNodes(select)
       .filter(n => n.kind === 'option')
       .map(n => visibleText(n))
       .join(',');
-    expect(optionText).toContain('贷款');
+    expect(optionText).not.toContain('贷款');
+    expect(visibleText(mounted.root)).toContain('负债账单不允许修改类别');
     expect(visibleText(mounted.root)).not.toContain('保存将同步更新收支方向');
   } finally {
     mounted.unmount();

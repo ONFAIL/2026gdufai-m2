@@ -32,6 +32,13 @@ function drawBackdrop(
   ctx.fillStyle = cg; ctx.fillRect(0, 0, w, h);
 }
 
+/** 估算星标胶囊宽度，避免窄屏上被视口裁切。 */
+function estimatePillWidth(label: string, sub: string): number {
+  const labelWidth = Math.min(label.length, 17) * 11;
+  const subWidth = Math.min(sub.length, 10) * 7;
+  return Math.min(190, 30 + labelWidth + subWidth);
+}
+
 function buildHudAnchors(
   graph: TxStarGraph, projected: Array<ProjectedGalaxyStar | null>,
   focusIdx: number, nearSet: Set<number>, matchedSet: Set<string> | null,
@@ -45,10 +52,13 @@ function buildHudAnchors(
   const pushNode = (idx: number, isFocus: boolean, kind: HudAnchor['kind']) => {
     const pr = projected[idx], nd = graph.nodes[idx];
     if (!pr || !nd) return;
-    if (kind === 'match' && (pr.x < 24 || pr.x > w - 80 || pr.y < 46 || pr.y > h - 42)) return;
-    if (!isFocus && kind !== 'match' && !fits(pr.x, pr.y, kind)) return;
-    if (isFocus && (pr.x < 24 || pr.x > w - 40 || pr.y < 52 || pr.y > h - 38)) return;
-    anchors.push({ id: nd.id, label: nd.label, sub: nd.amountText, x: pr.x, y: pr.y, isFocus, kind, rgb: nd.rgb });
+    const pillWidth = estimatePillWidth(nd.label, nd.amountText);
+    const x = Math.min(Math.max(pr.x, 12), Math.max(12, w - pillWidth - 8));
+    const y = Math.min(Math.max(pr.y, 12), Math.max(12, h - 40));
+    if (kind === 'match' && (y < 46 || y > h - 42)) return;
+    if (!isFocus && kind !== 'match' && !fits(x, y, kind)) return;
+    if (isFocus && (y < 52 || y > h - 38)) return;
+    anchors.push({ id: nd.id, label: nd.label, sub: nd.amountText, x, y, isFocus, kind, rgb: nd.rgb });
   };
 
   if (focusIdx >= 0) {

@@ -22,6 +22,7 @@ function spentForMonth(month: string, categoryId: number | null): number {
   let total = 0;
   for (const tx of storeTransactions) {
     if (tx.direction !== 'expense' || tx.status !== 'confirmed') continue;
+    if ((tx.entryType ?? 'normal') !== 'normal') continue;
     if (!tx.occurredDate.startsWith(month)) continue;
     if (categoryId !== null && tx.category?.id !== categoryId) continue;
     total += tx.amountCents;

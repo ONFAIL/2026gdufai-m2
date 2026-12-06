@@ -26,17 +26,21 @@ afterAll(async () => {
 
 let sequence = 0;
 
-function insertTransaction(categoryId: number, status: 'confirmed' | 'void' = 'confirmed'): string {
+function insertTransaction(
+  categoryId: number,
+  status: 'confirmed' | 'void' = 'confirmed',
+  userId = 'u_001'
+): string {
   const id = `tx_cat_${++sequence}`;
   db.prepare(
     `INSERT INTO transactions
        (id, user_id, direction, direction_source, amount_cents, merchant, note, occurred_at, occurred_date,
         time_source, chat_at, category_id, category_source, category_confidence, status, source_modality,
         source_ref, anomaly_flag, idempotency_key, created_at, updated_at)
-     VALUES (?, 'u_001', 'expense', 'explicit', 1000, '测试商户', NULL, '2026-11-14T12:00:00+08:00', '2026-11-14',
+     VALUES (?, ?, 'expense', 'explicit', 1000, '测试商户', NULL, '2026-11-14T12:00:00+08:00', '2026-11-14',
              'explicit', NULL, ?, 'rule', 0.9, ?, 'text', NULL, 0, ?, '2026-11-14T12:00:00+08:00',
              '2026-11-14T12:00:00+08:00')`
-  ).run(id, categoryId, status, `key_${id}`);
+  ).run(id, userId, categoryId, status, `key_${id}`);
   return id;
 }
 
@@ -171,6 +175,27 @@ describe('类别 reassign', () => {
       .prepare('SELECT COUNT(*) AS total FROM transactions WHERE category_id = ?')
       .get(sourceId) as { total: number };
     expect(remaining.total).toBe(0);
+  });
+
+  it('迁移源类别时按全站引用迁移，而不是只迁当前登录用户', async () => {
+    const source = await createCategory('全局迁移源');
+    const target = await createCategory('全局迁移目标');
+    const sourceId = (source.body as { id: number }).id;
+    const targetId = (target.body as { id: number }).id;
+
+    db.prepare(
+      'INSERT OR IGNORE INTO users (id, nickname, created_at) VALUES (?, ?, ?)'
+    ).run('u_other', 'u_other', '2026-11-01T00:00:00+08:00');
+    const otherTx = insertTransaction(sourceId, 'confirmed', 'u_other');
+
+    const result = await request('POST', `/api/categories/${sourceId}/reassign`, { targetCategoryId: targetId });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ targetCategoryId: targetId, movedTransactions: 1 });
+
+    const moved = db
+      .prepare('SELECT category_id FROM transactions WHERE id = ?')
+      .get(otherTx) as { category_id: number };
+    expect(moved.category_id).toBe(targetId);
   });
 
   it('预设类别作为迁移源返回 403', async () => {

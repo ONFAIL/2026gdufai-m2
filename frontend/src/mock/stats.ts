@@ -56,7 +56,7 @@ function buildBucketCategories(bucketTxs: TransactionItem[], bucketExp: number, 
  * @param query 统计请求参数
  */
 export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): StatsResponse {
-  const direction = query.direction ?? 'expense';
+  const direction = query.direction ?? 'all';
   const keys =
     query.dimension === 'recent7'
       ? recent7Keys(recentAnchor)
@@ -111,6 +111,7 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
       period,
       expenseCents: bucketExp,
       incomeCents: bucketInc,
+      netCents: bucketInc - bucketExp,
       count: bucketCount,
       categories: buildBucketCategories(dirTxs, bucketExp, bucketInc),
     });

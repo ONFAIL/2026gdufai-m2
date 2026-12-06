@@ -316,9 +316,15 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       invalid('targetCategoryId 必须是正整数');
     }
     const result = app.db.transaction(() => {
-      const moved = reassignCategory(app.db, id, target as number, request.authUserId);
-      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId, app.db);
-      recalcBudgetsForCategory(app.db, request.authUserId, target as number, emailEnabled);
+      // 类别是全局的：按全站引用迁移，而不是只迁当前登录用户。
+      const moved = reassignCategory(app.db, id, target as number);
+      const owners = app.db
+        .prepare('SELECT DISTINCT user_id FROM budgets WHERE category_id = ?')
+        .all(target as number) as { user_id: string }[];
+      for (const owner of owners) {
+        const emailEnabled = isBudgetEmailEnabled(app.config, owner.user_id, app.db);
+        recalcBudgetsForCategory(app.db, owner.user_id, target as number, emailEnabled);
+      }
       return moved;
     })();
     return reply.send(result);

@@ -21,12 +21,18 @@ const confirmVoid = ref(false);
 
 const expenseCats = computed(() => props.categories.filter(c => c.kind === 'expense' && c.isActive));
 const incomeCats = computed(() => props.categories.filter(c => c.kind === 'income' && c.isActive));
-const liabilityCats = computed(() => props.categories.filter(c => c.kind === 'liability' && c.isActive));
+// 负债原单不允许改类别（服务端 422），这里直接禁用下拉，避免保存才报错。
+const isLoan = computed(() => props.transaction?.entryType === 'loan');
 const selectedCategory = computed(() => props.categories.find(c => c.id === categoryId.value) ?? null);
 const categoryDirection = (cat: CategoryItem | null | undefined): 'expense' | 'income' =>
   cat?.direction ?? (cat?.kind === 'income' ? 'income' : 'expense');
 const directionSwitchHint = computed(() =>
-  Boolean(props.transaction && selectedCategory.value && categoryDirection(selectedCategory.value) !== props.transaction.direction),
+  Boolean(
+    props.transaction &&
+      !isLoan.value &&
+      selectedCategory.value &&
+      categoryDirection(selectedCategory.value) !== props.transaction.direction,
+  ),
 );
 const isDialogOpen = (el: DialogElement) => Boolean(el.open || el.props?.open);
 
@@ -116,11 +122,11 @@ async function handleVoid(): Promise<void> {
         </label>
         <label class="field" for="tx-edit-category">
           <span>分类</span>
-          <select id="tx-edit-category" v-model.number="categoryId">
+          <select id="tx-edit-category" v-model.number="categoryId" :disabled="isLoan">
             <optgroup label="支出类别"><option v-for="c in expenseCats" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
             <optgroup label="收入类别"><option v-for="c in incomeCats" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
-            <optgroup v-if="liabilityCats.length" label="负债类别"><option v-for="c in liabilityCats" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           </select>
+          <small v-if="isLoan" class="hint-muted">负债账单不允许修改类别</small>
         </label>
       </div>
       <p v-if="directionSwitchHint" class="hint-warn">切换至{{ categoryDirection(selectedCategory) === 'income' ? '收入' : '支出' }}类别后，保存将同步更新收支方向。</p>
@@ -154,6 +160,7 @@ async function handleVoid(): Promise<void> {
 .field { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); }
 .field input, .field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border-radius: var(--radius-md); border: var(--border-width) solid rgba(244, 242, 255, 0.16); background: var(--color-input-bg); color: var(--color-text); font: inherit; font-size: var(--text-sm); }
 .hint-warn { margin: 0; font-size: var(--text-xs); color: var(--color-warning); }
+.hint-muted { color: var(--color-text-muted); font-size: var(--text-xs); }
 .alert-err { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-danger-bg); color: var(--color-danger); font-size: var(--text-xs); }
 .void-zone { display: flex; gap: var(--space-2); }
 .btn-ghost, .btn-danger, .btn-primary { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); cursor: pointer; border: var(--border-width) solid var(--color-border); background: rgba(255, 255, 255, 0.04); color: var(--color-text); }
